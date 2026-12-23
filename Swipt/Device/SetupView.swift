@@ -10,7 +10,9 @@ enum SetupStep {
 struct SetupView: View {
     static var isNeeded: Bool {
         !AutoUnlockSettings.shared.isDecided
-            || !UnsandboxedPlatform.isActive && (!PairingStore.shared.isPaired || Platform.shared.device.tunnelFound == false)
+            || !UnsandboxedPlatform.isActive
+                && (!PairingStore.shared.isPaired
+                    || (Platform.shared.device.tunnelFound == false && !(PairingStore.shared.device?.isLockdown ?? false)))
     }
 
     @State private var path: [SetupStep] = []
@@ -31,7 +33,10 @@ struct SetupView: View {
     private var pairingSetup: some View {
         WithPerceptionTracking {
             NavigationStack(path: $path) {
-                PairingSetupView { path.append(device.tunnelFound == true ? .autoUnlock : .loopback) }
+                PairingSetupView {
+                    let skipLoopback = device.tunnelFound == true || (pairing.device?.isLockdown ?? false)
+                    path.append(skipLoopback ? .autoUnlock : .loopback)
+                }
                     .navigationDestination(for: SetupStep.self) { step in
                         Group {
                             switch step {

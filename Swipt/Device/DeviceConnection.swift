@@ -38,6 +38,7 @@ final class DeviceConnection {
 
     let remotePairing = RemotePairingBrowser()
     let pairingSession: PairingSession
+    let lockdownPairingSession: LockdownPairingSession
     @PerceptionIgnored private let device: LibSwiptDevice
     @PerceptionIgnored private var probeTask: Task<Void, Never>?
     @PerceptionIgnored private var pathMonitor: NWPathMonitor?
@@ -51,6 +52,7 @@ final class DeviceConnection {
     init(_ device: LibSwiptDevice, events: DeviceEvents) {
         self.device = device
         pairingSession = PairingSession(device: device)
+        lockdownPairingSession = LockdownPairingSession(device: device)
         remotePairing.onPortChange = { [weak self] port in
             self?.device.setRemotePairingPort(Int32(port))
             self?.probe()

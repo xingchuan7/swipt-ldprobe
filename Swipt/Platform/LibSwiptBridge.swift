@@ -233,3 +233,29 @@ nonisolated final class PairingEvents: NSObject, LibSwiptPairingHandlerProtocol,
         deliver(.failed(message ?? ""))
     }
 }
+
+nonisolated enum LockdownPairingEvent: Sendable {
+    case waitingForTrust
+    case paired(Data)
+    case failed(String)
+}
+
+nonisolated final class LockdownPairingEvents: NSObject, LibSwiptLockdownPairingHandlerProtocol, @unchecked Sendable {
+    private let deliver: @Sendable (LockdownPairingEvent) -> Void
+
+    init(_ deliver: @escaping @Sendable (LockdownPairingEvent) -> Void) {
+        self.deliver = deliver
+    }
+
+    func onWaitingForTrust() {
+        deliver(.waitingForTrust)
+    }
+
+    func onPaired(_ record: Data?) {
+        deliver(.paired(record ?? Data()))
+    }
+
+    func onPairingFailed(_ message: String?) {
+        deliver(.failed(message ?? ""))
+    }
+}

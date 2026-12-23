@@ -26,6 +26,13 @@ struct SettingsView: View {
                     } label: {
                         Label("Automatic Unlock", systemImage: "lock.open")
                     }
+                    if !UnsandboxedPlatform.isActive {
+                        NavigationLink {
+                            PairingManagementView()
+                        } label: {
+                            Label("Device Pairing", systemImage: "link")
+                        }
+                    }
                 }
                 #endif
             }

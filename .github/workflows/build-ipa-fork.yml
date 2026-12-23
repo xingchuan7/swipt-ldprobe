@@ -1,0 +1,95 @@
+name: Build Unsigned iOS IPA (Fork)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: CFBundleShortVersionString (SWIPT_VERSION)
+        required: false
+        default: "0.1.0"
+        type: string
+      build:
+        description: CFBundleVersion (SWIPT_BUILD). Must not be lower than the build already installed if you want it to look like an upgrade.
+        required: false
+        default: "1000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build_ios_ipa:
+    name: Build Unsigned Swipt.ipa (io.nekohasekai.swipt)
+    # Same runner image and Xcode selection as the upstream "Build iOS (IPA)" job in build.yml.
+    runs-on: xcode-27
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: true
+
+      - name: Ensure DeveloperDiskImage submodule is populated
+        run: |
+          if [ ! -d Swipt/Resources/DeveloperDiskImage ] || [ -z "$(ls -A Swipt/Resources/DeveloperDiskImage 2>/dev/null)" ]; then
+            rm -rf Swipt/Resources/DeveloperDiskImage
+            git clone --depth 1 https://github.com/swipt-automation/DeveloperDiskImage.git Swipt/Resources/DeveloperDiskImage
+          fi
+
+      - name: Select Xcode
+        run: |
+          .github/select_xcode.sh
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build automation JS runtime bundles
+        run: make runtime
+
+      - name: Build LibSwipt.xcframework (iOS arm64)
+        run: go run ./internal/cmd/build_libswipt -target ios/arm64
+
+      - name: Set up React Native
+        run: bun dev frameworks
+
+      - name: Build unsigned iOS IPA
+        run: make archive_ios_ipa
+        env:
+          XCODEBUILD_FLAGS: SWIPT_VERSION=${{ inputs.version || '0.1.0' }} SWIPT_BUILD=${{ inputs.build || '1000' }}
+
+      - name: Verify Bundle ID and version
+        run: |
+          INFO=build/Swipt-iOS.xcarchive/Products/Applications/Swipt.app/Info.plist
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$INFO")
+          echo "CFBundleIdentifier: $BUNDLE_ID"
+          echo "CFBundleShortVersionString: $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INFO")"
+          echo "CFBundleVersion: $(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INFO")"
+          if [ "$BUNDLE_ID" != "io.nekohasekai.swipt" ]; then
+            echo "ERROR: Expected io.nekohasekai.swipt, got $BUNDLE_ID" >&2
+            exit 1
+          fi
+          ls -lh build/Swipt.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swipt-iOS-Unsigned-IPA
+          path: build/Swipt.ipa
+          if-no-files-found: error

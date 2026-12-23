@@ -5,6 +5,10 @@ nonisolated enum AppDirectory {
     static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipt", category: "storage")
     static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     static let pairingRecord = support.appendingPathComponent("PairingRecord.plist")
+    static let pairingRecordBackup = support.appendingPathComponent("PairingRecord.backup.plist")
+    static let pairingRecordBackupMeta = support.appendingPathComponent("PairingRecord.backup.meta.json")
+    static let pairingRecordUnreadable = support.appendingPathComponent("PairingRecord.unreadable.plist")
+    static let pairingRecordCleared = support.appendingPathComponent("PairingRecord.cleared.plist")
 
     #if os(macOS)
     static let group = FileManager.default.containerURL(
@@ -39,7 +43,10 @@ nonisolated enum AppDirectory {
     static func reset() throws {
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         for item in try FileManager.default.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)
-        where item.lastPathComponent != pairingRecord.lastPathComponent {
+        where item.lastPathComponent != pairingRecord.lastPathComponent
+            && item.lastPathComponent != pairingRecordBackup.lastPathComponent
+            && item.lastPathComponent != pairingRecordBackupMeta.lastPathComponent
+            && !item.lastPathComponent.hasPrefix("PairingRecord.") {
             try FileManager.default.removeItem(at: item)
         }
         try clearCaches()

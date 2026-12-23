@@ -80,13 +80,23 @@ interface SwiptHost {
 
 const host = requireNativeModule<SwiptHost>("SwiptHost");
 
-const describe = (error: unknown): string =>
-  error instanceof Error
-    ? String(error.stack ?? `${error.name}: ${error.message}`)
-    : `Uncaught ${inspect(error)}`;
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message || error.name : inspect(error);
+const describe = (error: unknown): string => {
+  if (!(error instanceof Error)) {
+    return `Uncaught ${inspect(error)}`;
+  }
+  const head = `${error.name}: ${error.message}`;
+  const stack = error.stack == null ? "" : String(error.stack);
+  if (stack === "") {
+    return head;
+  }
+  // Keep the message (which may carry the extension's stack) even if the
+  // engine's stack string does not start with it.
+  return stack.includes(error.message) && error.message !== ""
+    ? stack
+    : stack.startsWith(head)
+      ? stack
+      : `${head}\n${stack}`;
+};
 
 const format = (value: unknown): string =>
   typeof value === "string"
@@ -140,13 +150,15 @@ host.addListener("service", (event) => {
 });
 
 const report = (error: unknown) => {
-  host.log("error", describe(error));
-  host.report(messageOf(error));
+  const details = describe(error);
+  host.log("error", details);
+  host.report(details);
 };
 
 const fail = (surface: string, error: unknown) => {
-  host.log("error", describe(error));
-  host.fail(surface, messageOf(error));
+  const details = describe(error);
+  host.log("error", details);
+  host.fail(surface, details);
 };
 
 const exceptions = (

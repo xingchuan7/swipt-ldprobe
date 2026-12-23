@@ -199,8 +199,26 @@ func (p *Platform) NewActionCall(swiplet, action, input, caller string, observer
 
 func (c *ActionCall) Run() (string, error) {
 	defer c.cancel()
-	return c.run()
+	output, err := c.run()
+	if err != nil {
+		// Failure.Error() is only the message; deliver the full Describe() stack to the
+		// swiplet UI so error dialogs and copied text include where the failure happened.
+		if failure, isFailure := automation.ScriptFailure(err); isFailure {
+			return output, describedError{text: failure.Describe(), cause: err}
+		}
+	}
+	return output, err
 }
+
+// describedError carries a full description while keeping the original error matchable.
+type describedError struct {
+	text  string
+	cause error
+}
+
+func (e describedError) Error() string { return e.text }
+
+func (e describedError) Unwrap() error { return e.cause }
 
 func (c *ActionCall) Cancel() {
 	c.cancel()

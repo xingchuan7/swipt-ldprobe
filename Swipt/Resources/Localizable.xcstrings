@@ -919,6 +919,16 @@
         }
       }
     },
+    "A verified backup already exists. It was not replaced, so the original pairing record stays recoverable." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存在经过校验的备份，未替换它，因此原配对记录仍可恢复。"
+          }
+        }
+      }
+    },
     "About" : {
       "localizations" : {
         "ar" : {
@@ -5199,6 +5209,16 @@
         }
       }
     },
+    "Back Up Current Pairing Record" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份当前配对记录"
+          }
+        }
+      }
+    },
     "Background Security Improvements" : {
       "localizations" : {
         "ar" : {
@@ -5803,6 +5823,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "背景服務"
+          }
+        }
+      }
+    },
+    "Backup & Restore" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份与恢复"
+          }
+        }
+      }
+    },
+    "Backup Restored" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已恢复备份"
+          }
+        }
+      }
+    },
+    "Backup Status" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份状态"
+          }
+        }
+      }
+    },
+    "Backup Verified" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份已校验"
+          }
+        }
+      }
+    },
+    "Backup metadata verification failed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份元数据校验失败。"
+          }
+        }
+      }
+    },
+    "Backup verification failed: the copied bytes did not match the original pairing record." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份校验失败：写入的字节与原配对记录不一致。"
           }
         }
       }
@@ -6715,6 +6795,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消"
+          }
+        }
+      }
+    },
+    "Cancel Lockdown Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消 Lockdown 配对"
           }
         }
       }
@@ -10379,6 +10469,26 @@
         }
       }
     },
+    "Classic Lockdown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经典 Lockdown"
+          }
+        }
+      }
+    },
+    "Classic Lockdown (Experimental)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经典 Lockdown（实验性）"
+          }
+        }
+      }
+    },
     "Clear Cache" : {
       "localizations" : {
         "ar" : {
@@ -11601,6 +11711,16 @@
         }
       }
     },
+    "Connecting to lockdownd…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接 lockdownd…"
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "localizations" : {
         "ar" : {
@@ -12509,6 +12629,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷貝"
+          }
+        }
+      }
+    },
+    "Couldn’t Back Up Pairing Record" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法备份配对记录"
           }
         }
       }
@@ -13425,6 +13555,16 @@
         }
       }
     },
+    "Couldn’t Clear the Pairing Record" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法清除配对记录"
+          }
+        }
+      }
+    },
     "Couldn’t Connect to the Device" : {
       "localizations" : {
         "ar" : {
@@ -13725,6 +13865,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法連線到裝置"
+          }
+        }
+      }
+    },
+    "Couldn’t Create Lockdown Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法创建 Lockdown 配对"
+          }
+        }
+      }
+    },
+    "Couldn’t Export Pairing Backup" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导出配对备份"
           }
         }
       }
@@ -16167,6 +16327,16 @@
         }
       }
     },
+    "Couldn’t Restore Pairing Record" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法恢复配对记录"
+          }
+        }
+      }
+    },
     "Couldn’t Run in the Background" : {
       "localizations" : {
         "ar" : {
@@ -17075,6 +17245,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法啟動 Swipt"
+          }
+        }
+      }
+    },
+    "Couldn’t start the lockdown pairing session." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动 Lockdown 配对会话。"
+          }
+        }
+      }
+    },
+    "Create Lockdown Pairing on This Device" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本机创建 Lockdown 配对"
+          }
+        }
+      }
+    },
+    "Create Lockdown Pairing on This Device?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本机创建 Lockdown 配对？"
+          }
+        }
+      }
+    },
+    "Current Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前配对"
           }
         }
       }
@@ -20121,6 +20331,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開發者服務"
+          }
+        }
+      }
+    },
+    "Device" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备"
+          }
+        }
+      }
+    },
+    "Device Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备配对"
           }
         }
       }
@@ -23501,6 +23731,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請輸入本裝置的鎖定畫面密碼。"
+          }
+        }
+      }
+    },
+    "Existing Backup Kept" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保留现有备份"
+          }
+        }
+      }
+    },
+    "Existing pairing backup failed integrity verification." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有配对备份完整性校验失败。"
+          }
+        }
+      }
+    },
+    "Experimental and unverified on iOS 27.3. Requires Wi-Fi. When the system prompt “Trust This Computer?” appears, tap “Trust” and enter your device passcode if asked." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实验性功能，在 iOS 27.3 上尚未验证，需连接 Wi-Fi。当系统弹出“要信任此电脑吗？”时，请点击“信任”，如提示请输入设备锁屏密码。"
+          }
+        }
+      }
+    },
+    "Export Backed-Up Pairing Record…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出备份的配对记录…"
           }
         }
       }
@@ -32059,6 +32329,16 @@
         }
       }
     },
+    "No Backup" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无备份"
+          }
+        }
+      }
+    },
     "No Developer Disk Image" : {
       "localizations" : {
         "ar" : {
@@ -33879,6 +34159,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法在 Mac 上使用"
+          }
+        }
+      }
+    },
+    "Not Paired" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配对"
           }
         }
       }
@@ -36621,6 +36911,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他裝置"
+          }
+        }
+      }
+    },
+    "Other Pairing Options" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他配对方式"
           }
         }
       }
@@ -42139,6 +42439,16 @@
         }
       }
     },
+    "Remote Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程配对"
+          }
+        }
+      }
+    },
     "Repository" : {
       "localizations" : {
         "ar" : {
@@ -43655,6 +43965,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要重新啟動"
+          }
+        }
+      }
+    },
+    "Restore" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复"
+          }
+        }
+      }
+    },
+    "Restore Backed-Up Pairing Record" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复已备份的配对记录"
+          }
+        }
+      }
+    },
+    "Restore Backed-Up Pairing Record?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复已备份的配对记录？"
+          }
+        }
+      }
+    },
+    "Restore verification failed: restored bytes did not match the backup." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复校验失败：恢复后的字节与备份不一致。"
           }
         }
       }
@@ -47933,6 +48283,16 @@
         }
       }
     },
+    "Start Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始配对"
+          }
+        }
+      }
+    },
     "Stolen Device Protection" : {
       "localizations" : {
         "ar" : {
@@ -50067,6 +50427,16 @@
         }
       }
     },
+    "Swipt always backs up and verifies your current pairing record before writing a new one. If backup fails, the existing record is left untouched. Once a backup exists, it is never replaced, so the original pairing record stays recoverable. Use “Export Backed-Up Pairing Record…” to save the backup to Files or share it outside Swipt." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写入新的配对记录前，Swipt 总会先备份并校验当前配对记录。如果备份失败，现有记录保持不变。一旦已有备份，就绝不会替换它，因此原配对记录始终可以恢复。可用“导出备份的配对记录…”把备份保存到“文件”或分享到 Swipt 之外。"
+          }
+        }
+      }
+    },
     "Swipt couldn’t keep waiting for Settings in the background." : {
       "localizations" : {
         "ar" : {
@@ -51891,6 +52261,16 @@
         }
       }
     },
+    "Swipt will first back up and verify your current pairing record. When the system prompt “Trust This Computer?” appears, tap “Trust” and enter your device passcode if asked." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipt 会先备份并校验当前配对记录。当系统弹出“要信任此电脑吗？”时，请点击“信任”，如提示请输入设备锁屏密码。"
+          }
+        }
+      }
+    },
     "System Default" : {
       "localizations" : {
         "ar" : {
@@ -53711,6 +54091,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "VPN 提供的是回送位址"
+          }
+        }
+      }
+    },
+    "The backup records that there was no pairing record, so there is no file to export." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该备份记录的是当时没有配对记录，因此没有可导出的文件。"
           }
         }
       }
@@ -55839,6 +56229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此裝置拒絕了配對"
+          }
+        }
+      }
+    },
+    "This replaces the active pairing record with your verified backup." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这将使用已校验的备份替换当前生效的配对记录。"
           }
         }
       }
@@ -62555,6 +62955,26 @@
         }
       }
     },
+    "Type" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "类型"
+          }
+        }
+      }
+    },
+    "UDID" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UDID"
+          }
+        }
+      }
+    },
     "URL" : {
       "localizations" : {
         "ar" : {
@@ -66525,6 +66945,26 @@
         }
       }
     },
+    "Verified (%@, %lld B)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已校验（%@，%lld 字节）"
+          }
+        }
+      }
+    },
+    "Verified (No Prior Record)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已校验（原无配对记录）"
+          }
+        }
+      }
+    },
     "Version" : {
       "localizations" : {
         "ar" : {
@@ -67437,6 +67877,16 @@
         }
       }
     },
+    "Waiting for Trust — tap “Trust” and enter your passcode if asked…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待信任确认——请在系统弹窗中点“信任”，如提示请输入锁屏密码…"
+          }
+        }
+      }
+    },
     "Waiting for an admin of your Tailscale network to approve this device." : {
       "localizations" : {
         "ar" : {
@@ -68345,6 +68795,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有線配件"
+          }
+        }
+      }
+    },
+    "Your backed-up pairing record has been restored." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已恢复此前备份的配对记录。"
+          }
+        }
+      }
+    },
+    "Your current pairing record has been backed up and byte-verified." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前配对记录已备份并完成字节校验。"
           }
         }
       }

@@ -66,6 +66,7 @@ const defaultRemotePairingPort = 49152
 
 type LoopbackAddress struct {
 	LocalNetwork bool
+	Direct       bool
 	address      netip.AddrPort
 }
 
@@ -148,6 +149,8 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 			var localError error
 			for {
 				peer, err := vpnpeer.Find(ctx, port, allowLocal)
+				// The direct fallback is only allowed when the original probe found no address at all.
+				vpnFound := err == nil
 				var connected *coredevice.Device
 				if err == nil {
 					connectLogger.Info("device address: ", peer.Address, ", local network: ", peer.LocalNetwork)
@@ -164,6 +167,26 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 					}
 				}
 				if !allowLocal || ctx.Err() != nil {
+					if ctx.Err() == nil && file.lockdown != nil && !vpnFound {
+						directAddr, directErr := lockdown.DirectAddress()
+						if directErr == nil {
+							connectLogger.Info("VPN unavailable, trying direct lockdown via en0: ", directAddr)
+							connected, directErr = coredevice.ConnectLockdown(ctx, coredevice.LockdownOptions{
+								Dial:           lockdown.DirectDialer(directAddr),
+								StartHeartbeat: true,
+								Record:         file.lockdown,
+								Logger:         connectLogger,
+							})
+							if directErr == nil {
+								d.loopback.Store(&LoopbackAddress{
+									Direct:  true,
+									address: netip.AddrPortFrom(directAddr, lockdown.Port),
+								})
+								return connected, nil
+							}
+						}
+						return nil, E.Errors(localError, err, directErr)
+					}
 					return nil, E.Errors(localError, err)
 				}
 				connectLogger.Debug("local connection failed: ", err)
@@ -172,7 +195,14 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 			}
 		},
 		Reachable: func(ctx context.Context) error {
-			return vpnpeer.Check(ctx, d.loopback.Load().address)
+			loopback := d.loopback.Load()
+			if loopback == nil {
+				return E.New("device address is not set")
+			}
+			if loopback.Direct {
+				return lockdown.CheckDirect(ctx, loopback.address.Addr(), loopback.address.Port())
+			}
+			return vpnpeer.Check(ctx, loopback.address)
 		},
 		Logger:                    logFactory.Logger(),
 		Observer:                  &deviceObserver{handler: handler},

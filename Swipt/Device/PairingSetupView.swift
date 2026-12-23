@@ -9,10 +9,12 @@ struct PairingSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var isPickingFile = false
+    @State private var showLockdownConfirm = false
     @State private var alert: AlertState?
 
     private let pairing = PairingStore.shared
     private let session = Platform.shared.device.pairingSession
+    private let lockdownSession = Platform.shared.device.lockdownPairingSession
 
     var body: some View {
         WithPerceptionTracking {
@@ -37,15 +39,30 @@ struct PairingSetupView: View {
                     }
                 }
             } actions: {
-                if #available(iOS 27, *) {
+                if lockdownSession.isInProgress {
+                    InlineProgress(verbatim:
+                        lockdownSession.state == .waitingForTrust
+                            ? String(localized: "Waiting for Trust — tap “Trust” and enter your passcode if asked…")
+                            : String(localized: "Connecting to lockdownd…")
+                    )
+                    SetupSecondaryButton(title: Text("Cancel")) { lockdownSession.cancel() }
+                } else if #available(iOS 27, *) {
                     SetupPrimaryButton(title: Text("Pair in Settings"), action: pairInSettings)
                     if session.isInProgress {
                         SetupSecondaryButton(title: Text("Cancel")) { session.cancel() }
                     } else {
                         SetupSecondaryButton(title: Text("Import Pairing File…")) { isPickingFile = true }
+                        SetupSecondaryButton(title: Text("Create Lockdown Pairing on This Device")) { showLockdownConfirm = true }
+                        if pairing.hasBackup {
+                            SetupSecondaryButton(title: Text("Restore Backed-Up Pairing Record"), action: restoreBackup)
+                        }
                     }
                 } else {
                     SetupPrimaryButton(title: Text("Import Pairing File…")) { isPickingFile = true }
+                    SetupSecondaryButton(title: Text("Create Lockdown Pairing on This Device")) { showLockdownConfirm = true }
+                    if pairing.hasBackup {
+                        SetupSecondaryButton(title: Text("Restore Backed-Up Pairing Record"), action: restoreBackup)
+                    }
                     SetupSecondaryButton(title: Text("How to Get This File")) {
                         openURL(URL(string: "https://swipt.io/\(Bundle.main.preferredLocalizations.first ?? "en")/docs/setup")!)
                     }
@@ -55,6 +72,18 @@ struct PairingSetupView: View {
                 if case .success(let url) = result {
                     importFile(url)
                 }
+            }
+            .confirmationDialog(
+                "Create Lockdown Pairing on This Device?",
+                isPresented: $showLockdownConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Start Pairing") {
+                    lockdownSession.start()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Swipt will first back up and verify your current pairing record. When the system prompt “Trust This Computer?” appears, tap “Trust” and enter your device passcode if asked.")
             }
             .alert(problemAlert)
             .onChangeCompat(of: pairing.revision) {
@@ -84,11 +113,15 @@ struct PairingSetupView: View {
             if case .failed(let problem) = session.state {
                 return AlertState(problem.title, errorMessage: problem.message)
             }
+            if case .failed(let message) = lockdownSession.state {
+                return AlertState(String(localized: "Couldn’t Create Lockdown Pairing"), errorMessage: message)
+            }
             return nil
         } set: { state in
             guard state == nil else { return }
             alert = nil
             session.acknowledgeFailure()
+            lockdownSession.acknowledgeFailure()
         }
     }
 
@@ -100,6 +133,14 @@ struct PairingSetupView: View {
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 _ = await UIApplication.shared.open(url)
             }
+        }
+    }
+
+    private func restoreBackup() {
+        do {
+            try pairing.restoreBackup()
+        } catch {
+            alert = AlertState(String(localized: "Couldn’t Restore Pairing Record"), error: error)
         }
     }
 
