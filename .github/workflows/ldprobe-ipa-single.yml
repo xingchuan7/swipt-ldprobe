@@ -1,0 +1,77 @@
+name: ldprobe IPA single
+
+# Fork-only workflow: upstream build.yml needs the self-hosted xcode-27
+# runner, which a fork does not have. This builds just the Apple library
+# and the unsigned iOS IPA on a GitHub-hosted macOS runner.
+on:
+  push:
+    branches:
+      - ldprobe
+  workflow_dispatch:
+
+concurrency:
+  group: ldprobe-ipa-single-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_apple_library:
+    name: Build Apple library
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: true
+      - name: Select Xcode
+        run: .github/select_xcode.sh
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: go-mod-
+      - name: Build library
+        run: go run ./internal/cmd/build_libswipt -target ios/arm64
+          path: Frameworks/LibSwipt.xcframework
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: go-mod-
+      - name: Set up React Native
+        run: bun dev frameworks
+      - name: Ensure xcbeautify
+        run: command -v xcbeautify || brew install xcbeautify
+      - name: Build
+        run: make archive_ios_ipa
+        env:
+          SWIPT_VERSION: 0.1.0
+          SWIPT_BUILD: 9001
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swipt-iOS-IPA
+          path: build/Swipt.ipa
+          if-no-files-found: error
