@@ -69,10 +69,14 @@ func (v DirectVariant) String() string {
 	}
 }
 
+// Only the mapped-dest+bound-source shape is probed (ldprobe-v4). The
+// zero-dest and no-source shapes can leave remotepairingd seeing a
+// loopback source; per ErrLoopbackAddress that poisons tunnel setup
+// persistently, until Developer Mode is turned off and on again --
+// which matches v2/v3 leaving even the VPN path broken after reboot.
+// Never probe or connect with those shapes again.
 var directVariants = []DirectVariant{
 	VariantMappedDestBoundSource,
-	VariantZeroDestBoundSource,
-	VariantMappedDestNoSource,
 }
 
 // Variants returns the direct dial shapes in preference order, starting
