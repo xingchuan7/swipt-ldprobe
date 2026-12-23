@@ -1,0 +1,40 @@
+name: ldprobe LibSwipt
+
+# Fork-only: build just LibSwipt.xcframework on a plentiful runner.
+# The library targets iOS 15, so macos-15's Xcode is enough; the full
+# IPA archive needs Xcode 27 (upstream) and crashes on 26.6, so the
+# IPA is produced by swapping this library into the upstream nightly.
+on:
+  workflow_dispatch:
+
+jobs:
+  build_library:
+    name: Build LibSwipt
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: true
+      - name: Select Xcode
+        run: .github/select_xcode.sh
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: go-mod-
+      - name: Build library
+        run: go run ./internal/cmd/build_libswipt -target ios/arm64
+      - name: Upload library
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibSwipt-xcframework
+          path: Frameworks/LibSwipt.xcframework
+          if-no-files-found: error
