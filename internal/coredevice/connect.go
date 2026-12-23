@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/logger"
@@ -44,14 +45,77 @@ var ErrLoopbackAddress = E.New("remote pairing through a loopback address is ref
 	"use the VPN's loopback address (such as 10.7.0.1) instead")
 
 // requiredServices must be present in the RSD handshake for a direct
-// connection to count as healthy (ldprobe-v3). The probe only proves TCP
-// reachability; a variant that leaves remotepairingd seeing a loopback
-// source can still connect yet come up degraded, which surfaces later as
-// Swiplet JS errors. Display/HID services are only logged, not required:
-// they may legitimately appear after the disk image mounts.
+// connection to count as healthy (ldprobe-v4). These are the services the
+// skip-ads Swiplet actually depends on before the disk image mounts:
+// accessibility (find/tap), appservice (app events/list) and deviceinfo
+// (device.info). The probe only proves TCP reachability; a variant that
+// leaves remotepairingd seeing a loopback source can still connect yet
+// come up degraded, which surfaces later as opaque Swiplet JS errors
+// ("undefined is not a function"). Display/HID/instruments services are
+// reported in the diagnostic but not required: they may legitimately
+// appear only after the disk image mounts and the device reconnects.
 var requiredServices = []string{
 	"com.apple.accessibility.axAuditDaemon.remoteAXService",
 	"com.apple.coredevice.appservice",
+	"com.apple.coredevice.deviceinfo",
+}
+
+// diagnosticServices are reported (present/missing) in every ldprobe-v4
+// diagnostic string so a screenshot identifies the degraded layer.
+var diagnosticServices = []struct{ label, name string }{
+	{"accessibility", "com.apple.accessibility.axAuditDaemon.remoteAXService"},
+	{"appservice", "com.apple.coredevice.appservice"},
+	{"deviceinfo", "com.apple.coredevice.deviceinfo"},
+	{"display", "com.apple.coredevice.displayservice"},
+	{"hid-indigo", "com.apple.coredevice.hid.indigo"},
+	{"hid-universal", "com.apple.coredevice.hid.universalhidservice"},
+	{"instruments", "com.apple.instruments.dtservicehub"},
+	{"notification-proxy", "com.apple.mobile.notification_proxy.shim.remote"},
+	{"springboard", "com.apple.springboardservices.shim.remote"},
+}
+
+var lastDirectDiagnostic atomic.Value // string
+
+// LastDirectDiagnostic returns the most recent ldprobe-v4 direct-connect
+// diagnostic (variant, service checklist), for surfacing in user-visible
+// error messages. Empty when no direct connection was attempted.
+func LastDirectDiagnostic() string {
+	if value := lastDirectDiagnostic.Load(); value != nil {
+		return value.(string)
+	}
+	return ""
+}
+
+func directDiagnostic(variant string, device *Device, missing []string) string {
+	var present, absent []string
+	for _, service := range diagnosticServices {
+		if device.HasService(service.name) {
+			present = append(present, service.label)
+		} else {
+			absent = append(absent, service.label)
+		}
+	}
+	diagnostic := "ldprobe-v4 variant=" + variant +
+		" services=" + itoa(len(device.services)) +
+		" present=[" + strings.Join(present, ",") + "]" +
+		" absent=[" + strings.Join(absent, ",") + "]"
+	if len(missing) > 0 {
+		diagnostic += " missing-required=[" + strings.Join(missing, ",") + "]"
+	}
+	lastDirectDiagnostic.Store(diagnostic)
+	return diagnostic
+}
+
+func itoa(value int) string {
+	if value == 0 {
+		return "0"
+	}
+	var digits []byte
+	for value > 0 {
+		digits = append([]byte{byte('0' + value%10)}, digits...)
+		value /= 10
+	}
+	return string(digits)
 }
 
 func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*Device, error) {
@@ -64,53 +128,30 @@ func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*D
 	if !options.Peer.Direct {
 		return connectRemotePairing(ctx, options)
 	}
-	// Direct: try the probe's variant first, then the remaining shapes in
-	// preference order. A failed or degraded attempt falls through to the
-	// next variant instead of pinning the probe winner (ldprobe-v3).
-	var lastErr error
-	var degraded *Device
-	for _, variant := range vpnpeer.Variants(options.Peer.Variant) {
-		attempt := options
-		attempt.Peer.Variant = variant
-		device, err := connectRemotePairing(ctx, attempt)
-		if err != nil {
-			options.Logger.Warn("ldprobe-v3 remote pairing variant ", variant, " failed: ", err)
-			lastErr = err
-			if ctx.Err() != nil {
-				break
-			}
-			continue
+	// Direct: exactly one connection attempt with the probe's variant,
+	// as in v2. v3 retried the remaining variants when required
+	// services were missing, holding the first degraded tunnel open
+	// while opening more remotepairing tunnels; that churn (plus the
+	// direct probe hijacking the VPN path, fixed in vpnpeer.Find) is
+	// what broke even the LocalDevVPN route in v3. Validation here only
+	// records the ldprobe-v4 diagnostic; it never blocks or retries.
+	device, err := connectRemotePairing(ctx, options)
+	if err != nil {
+		if diagnostic := LastDirectDiagnostic(); diagnostic != "" &&
+			!strings.Contains(err.Error(), "ldprobe-v4") {
+			err = E.Cause(err, diagnostic)
 		}
-		var missing []string
-		for _, name := range requiredServices {
-			if !device.HasService(name) {
-				missing = append(missing, name)
-			}
-		}
-		options.Logger.Info("ldprobe-v3 remote pairing variant ", variant, " connected, services: ", len(device.services),
-			", display: ", device.HasService("com.apple.coredevice.displayservice"),
-			", hid: ", device.HasService("com.apple.coredevice.hid.universalhidservice") || device.HasService("com.apple.coredevice.hid.indigo"),
-			", missing required: ", missing)
-		if len(missing) == 0 {
-			if degraded != nil {
-				degraded.Close()
-			}
-			return device, nil
-		}
-		if degraded == nil {
-			degraded = device
-		} else {
-			device.Close()
-		}
-		lastErr = E.New("ldprobe-v3 variant ", variant, " connected without required services ", missing)
+		return nil, err
 	}
-	if degraded != nil {
-		// No variant came up complete; keep the first degraded connection
-		// rather than failing outright (no worse than v2 behaviour).
-		options.Logger.Warn("ldprobe-v3 accepting degraded direct connection: ", lastErr)
-		return degraded, nil
+	var missing []string
+	for _, name := range requiredServices {
+		if !device.HasService(name) {
+			missing = append(missing, name)
+		}
 	}
-	return nil, lastErr
+	diagnostic := directDiagnostic(options.Peer.Variant.String(), device, missing)
+	options.Logger.Info("ldprobe-v4 remote pairing connected, ", diagnostic)
+	return device, nil
 }
 
 func connectRemotePairing(ctx context.Context, options RemotePairingOptions) (*Device, error) {

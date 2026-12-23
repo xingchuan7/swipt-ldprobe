@@ -23,7 +23,7 @@ var fixedAddress = netip.AddrFrom4([4]byte{10, 7, 0, 1})
 const answerLimit = time.Second
 
 // directAnswerLimit bounds one direct variant group in Find. Variants are
-// tried sequentially in preference order (ldprobe-v3), never raced: in v2
+// tried sequentially in preference order (ldprobe-v4), never raced: in v2
 // the fastest variant won the probe, and the zero-dest / no-source shapes
 // can win while leaving remotepairingd seeing a loopback source, which
 // degrades the tunnel (skip-ads then fails with a JS error while the VPN
@@ -31,11 +31,16 @@ const answerLimit = time.Second
 // variant keeps the VPN fallback prompt when there is no Wi-Fi.
 const directAnswerLimit = 800 * time.Millisecond
 
+// vpnFirstLimit bounds the VPN-first probe in Find (ldprobe-v4). A live
+// loopback VPN answers in milliseconds; 400ms keeps the direct fallback
+// prompt when no VPN is up.
+const vpnFirstLimit = 400 * time.Millisecond
+
 // DirectVariant is one ldprobe dial shape. The PoC exercises all three
 // against lockdownd. Find probes them sequentially in preference order and
 // pins the first that loops back in Peer.Variant; ConnectRemotePairing may
 // still fall through to the remaining variants if the formal connection
-// fails or comes up degraded (ldprobe-v3).
+// fails or comes up degraded (ldprobe-v4).
 type DirectVariant int
 
 const (
@@ -186,14 +191,27 @@ func Find(ctx context.Context, port uint16, allowLocal bool) (Peer, error) {
 	if len(found) == 0 {
 		return Peer{}, E.Errors(E.New("vpnpeer: no address to try"), scanErr)
 	}
-	// Direct candidates first: only fall through to the VPN candidates when
-	// no direct candidate loops back.
 	var direct, vpn []candidate
 	for _, it := range found {
 		if it.direct {
 			direct = append(direct, it)
 		} else {
 			vpn = append(vpn, it)
+		}
+	}
+	// ldprobe-v4: a working loopback VPN wins over direct. In v3 the
+	// sequential direct probe reliably "succeeded" (TCP reachability
+	// only) whenever Wi-Fi was up, hijacking connections that would have
+	// taken the known-good VPN path (10.7.0.1) and landing on the
+	// degraded direct tunnel instead -- opening LocalDevVPN no longer
+	// helped. Probe the VPN candidates first with a short budget; only
+	// when no loopback VPN answers do we try direct. With the VPN off
+	// this costs one short probe timeout per connect.
+	if len(vpn) > 0 && len(direct) > 0 {
+		if peer, err := loopBack(ctx, vpn, port, scanErr, vpnFirstLimit); err == nil {
+			return peer, nil
+		} else if ctx.Err() != nil {
+			return Peer{}, err
 		}
 	}
 	if len(direct) > 0 {

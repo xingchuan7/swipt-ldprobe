@@ -90,7 +90,7 @@ func failureOf(err error) *Failure {
 
 func describeError(err error) string {
 	if failure, isFailure := ScriptFailure(err); isFailure {
-		return failure.Summary()
+		return failure.Describe()
 	}
 	return Message(err)
 }

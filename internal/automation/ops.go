@@ -13,6 +13,7 @@ import (
 	"time"
 
 	E "github.com/sagernet/sing/common/exceptions"
+	"github.com/swipt-automation/swipt/internal/coredevice"
 	"github.com/swipt-automation/swipt/internal/fault"
 	"github.com/swipt-automation/swipt/internal/jsc"
 )
@@ -168,8 +169,17 @@ type Failure struct {
 	Stack   []Frame `json:"stack"`
 }
 
+// Error carries the JS stack and the ldprobe-v4 direct-connect diagnostic
+// so the message that reaches the user (Swiplet error dialog, service
+// footer) identifies the failing call instead of a bare
+// "undefined is not a function".
 func (f *Failure) Error() string {
-	return f.Message
+	text := f.Describe()
+	if diagnostic := coredevice.LastDirectDiagnostic(); diagnostic != "" &&
+		!strings.Contains(text, "ldprobe-v4") {
+		text += "\n" + diagnostic
+	}
+	return text
 }
 
 func (f *Failure) Summary() string {
