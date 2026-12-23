@@ -1,4 +1,4 @@
-name: ldprobe IPA single
+name: ldprobe IPA
 
 # Fork-only workflow: upstream build.yml needs the self-hosted xcode-27
 # runner, which a fork does not have. This builds just the Apple library
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ldprobe-ipa-single-${{ github.ref }}
+  group: ldprobe-ipa-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,7 +38,6 @@ jobs:
           restore-keys: go-mod-
       - name: Build library
         run: go run ./internal/cmd/build_libswipt -target ios/arm64
-          path: Frameworks/LibSwipt.xcframework
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
