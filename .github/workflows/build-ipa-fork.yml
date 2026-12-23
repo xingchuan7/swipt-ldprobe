@@ -21,7 +21,8 @@ jobs:
   build_ios_ipa:
     name: Build Unsigned Swipt.ipa (io.nekohasekai.swipt)
     # Same runner image and Xcode selection as the upstream "Build iOS (IPA)" job in build.yml.
-    runs-on: xcode-27
+    runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
