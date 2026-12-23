@@ -43,6 +43,17 @@ var ErrLoopbackAddress = E.New("remote pairing through a loopback address is ref
 	"it leaves the device's remotepairingd unable to set up tunnels until Developer Mode is turned off and on again; " +
 	"use the VPN's loopback address (such as 10.7.0.1) instead")
 
+// requiredServices must be present in the RSD handshake for a direct
+// connection to count as healthy (ldprobe-v3). The probe only proves TCP
+// reachability; a variant that leaves remotepairingd seeing a loopback
+// source can still connect yet come up degraded, which surfaces later as
+// Swiplet JS errors. Display/HID services are only logged, not required:
+// they may legitimately appear after the disk image mounts.
+var requiredServices = []string{
+	"com.apple.accessibility.axAuditDaemon.remoteAXService",
+	"com.apple.coredevice.appservice",
+}
+
 func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*Device, error) {
 	if address := options.Address.Addr().Unmap(); address.IsLoopback() || address.IsUnspecified() {
 		return nil, ErrLoopbackAddress
@@ -50,6 +61,59 @@ func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*D
 	if options.Logger == nil {
 		options.Logger = logger.NOP()
 	}
+	if !options.Peer.Direct {
+		return connectRemotePairing(ctx, options)
+	}
+	// Direct: try the probe's variant first, then the remaining shapes in
+	// preference order. A failed or degraded attempt falls through to the
+	// next variant instead of pinning the probe winner (ldprobe-v3).
+	var lastErr error
+	var degraded *Device
+	for _, variant := range vpnpeer.Variants(options.Peer.Variant) {
+		attempt := options
+		attempt.Peer.Variant = variant
+		device, err := connectRemotePairing(ctx, attempt)
+		if err != nil {
+			options.Logger.Warn("ldprobe-v3 remote pairing variant ", variant, " failed: ", err)
+			lastErr = err
+			if ctx.Err() != nil {
+				break
+			}
+			continue
+		}
+		var missing []string
+		for _, name := range requiredServices {
+			if !device.HasService(name) {
+				missing = append(missing, name)
+			}
+		}
+		options.Logger.Info("ldprobe-v3 remote pairing variant ", variant, " connected, services: ", len(device.services),
+			", display: ", device.HasService("com.apple.coredevice.displayservice"),
+			", hid: ", device.HasService("com.apple.coredevice.hid.universalhidservice") || device.HasService("com.apple.coredevice.hid.indigo"),
+			", missing required: ", missing)
+		if len(missing) == 0 {
+			if degraded != nil {
+				degraded.Close()
+			}
+			return device, nil
+		}
+		if degraded == nil {
+			degraded = device
+		} else {
+			device.Close()
+		}
+		lastErr = E.New("ldprobe-v3 variant ", variant, " connected without required services ", missing)
+	}
+	if degraded != nil {
+		// No variant came up complete; keep the first degraded connection
+		// rather than failing outright (no worse than v2 behaviour).
+		options.Logger.Warn("ldprobe-v3 accepting degraded direct connection: ", lastErr)
+		return degraded, nil
+	}
+	return nil, lastErr
+}
+
+func connectRemotePairing(ctx context.Context, options RemotePairingOptions) (*Device, error) {
 	conn, err := vpnpeer.Dial(ctx, options.Address, options.Peer)
 	if err != nil {
 		return nil, E.Cause(err, "connect to remote pairing")

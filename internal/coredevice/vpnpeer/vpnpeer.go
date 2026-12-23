@@ -22,16 +22,20 @@ var fixedAddress = netip.AddrFrom4([4]byte{10, 7, 0, 1})
 
 const answerLimit = time.Second
 
-// directAnswerLimit bounds the direct-candidate group in Find. A working
-// direct dial answers in milliseconds, but three variants per address race
-// in parallel and a refused/slow first connect should not eat the whole
-// budget; 2s still keeps the VPN fallback prompt when there is no Wi-Fi.
-const directAnswerLimit = 2 * time.Second
+// directAnswerLimit bounds one direct variant group in Find. Variants are
+// tried sequentially in preference order (ldprobe-v3), never raced: in v2
+// the fastest variant won the probe, and the zero-dest / no-source shapes
+// can win while leaving remotepairingd seeing a loopback source, which
+// degrades the tunnel (skip-ads then fails with a JS error while the VPN
+// path works). A working direct dial answers in milliseconds; 800ms per
+// variant keeps the VPN fallback prompt when there is no Wi-Fi.
+const directAnswerLimit = 800 * time.Millisecond
 
 // DirectVariant is one ldprobe dial shape. The PoC exercises all three
-// against lockdownd; which one a given service accepts is decided during
-// Find's loopBack probe and then pinned in Peer.Variant for every later
-// dial (remotepairing's two dials, lockdown, Check).
+// against lockdownd. Find probes them sequentially in preference order and
+// pins the first that loops back in Peer.Variant; ConnectRemotePairing may
+// still fall through to the remaining variants if the formal connection
+// fails or comes up degraded (ldprobe-v3).
 type DirectVariant int
 
 const (
@@ -64,6 +68,20 @@ var directVariants = []DirectVariant{
 	VariantMappedDestBoundSource,
 	VariantZeroDestBoundSource,
 	VariantMappedDestNoSource,
+}
+
+// Variants returns the direct dial shapes in preference order, starting
+// with preferred and wrapping around, for sequential retry.
+func Variants(preferred DirectVariant) []DirectVariant {
+	start := slices.Index(directVariants, preferred)
+	if start < 0 {
+		start = 0
+	}
+	result := make([]DirectVariant, 0, len(directVariants))
+	for offset := range directVariants {
+		result = append(result, directVariants[(start+offset)%len(directVariants)])
+	}
+	return result
 }
 
 type tunnel struct {
@@ -140,8 +158,8 @@ type Peer struct {
 	// Address for direct peers.
 	Direct bool
 	Source netip.Addr
-	// Variant is the direct dial shape that won the Find probe; Dial
-	// reuses it instead of re-racing the variants on every connection.
+	// Variant is the first direct dial shape that passed the Find probe;
+	// Dial reuses it, and formal connects may retry the rest in order.
 	Variant DirectVariant
 }
 
@@ -179,10 +197,32 @@ func Find(ctx context.Context, port uint16, allowLocal bool) (Peer, error) {
 		}
 	}
 	if len(direct) > 0 {
-		if peer, err := loopBack(ctx, direct, port, scanErr, directAnswerLimit); err == nil {
-			return peer, nil
-		} else if len(vpn) == 0 || ctx.Err() != nil {
-			return Peer{}, err
+		// Sequential by variant, preference first: only the
+		// mapped-dest+bound-source shape guarantees remotepairingd sees a
+		// non-loopback source, so it must win whenever it works at all,
+		// not whenever it happens to be fastest.
+		var directErr error
+		for _, variant := range directVariants {
+			var group []candidate
+			for _, it := range direct {
+				if it.variant == variant {
+					group = append(group, it)
+				}
+			}
+			if len(group) == 0 {
+				continue
+			}
+			peer, err := loopBack(ctx, group, port, scanErr, directAnswerLimit)
+			if err == nil {
+				return peer, nil
+			}
+			directErr = err
+			if ctx.Err() != nil {
+				return Peer{}, err
+			}
+		}
+		if len(vpn) == 0 {
+			return Peer{}, directErr
 		}
 	}
 	return loopBack(ctx, vpn, port, scanErr, answerLimit)
