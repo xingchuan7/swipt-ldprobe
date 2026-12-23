@@ -22,6 +22,50 @@ var fixedAddress = netip.AddrFrom4([4]byte{10, 7, 0, 1})
 
 const answerLimit = time.Second
 
+// directAnswerLimit bounds the direct-candidate group in Find. A working
+// direct dial answers in milliseconds, but three variants per address race
+// in parallel and a refused/slow first connect should not eat the whole
+// budget; 2s still keeps the VPN fallback prompt when there is no Wi-Fi.
+const directAnswerLimit = 2 * time.Second
+
+// DirectVariant is one ldprobe dial shape. The PoC exercises all three
+// against lockdownd; which one a given service accepts is decided during
+// Find's loopBack probe and then pinned in Peer.Variant for every later
+// dial (remotepairing's two dials, lockdown, Check).
+type DirectVariant int
+
+const (
+	// VariantMappedDestBoundSource dials ::ffff:<en0> with the source
+	// bound to ::ffff:<en0>.
+	VariantMappedDestBoundSource DirectVariant = iota
+	// VariantZeroDestBoundSource dials ::ffff:0.0.0.0 with the source
+	// bound to ::ffff:<en0>.
+	VariantZeroDestBoundSource
+	// VariantMappedDestNoSource dials ::ffff:<en0> without binding a
+	// source (the kernel picks one; with IPV6_BOUND_IF=lo0 that is a
+	// loopback source, which the PoC also saw reach lockdownd).
+	VariantMappedDestNoSource
+)
+
+func (v DirectVariant) String() string {
+	switch v {
+	case VariantMappedDestBoundSource:
+		return "mapped-dest+bound-source"
+	case VariantZeroDestBoundSource:
+		return "zero-dest+bound-source"
+	case VariantMappedDestNoSource:
+		return "mapped-dest+no-source"
+	default:
+		return "unknown-variant"
+	}
+}
+
+var directVariants = []DirectVariant{
+	VariantMappedDestBoundSource,
+	VariantZeroDestBoundSource,
+	VariantMappedDestNoSource,
+}
+
 type tunnel struct {
 	gateways     []netip.Addr
 	destinations []netip.Addr
@@ -35,6 +79,7 @@ type tunnel struct {
 type candidate struct {
 	address netip.Addr
 	direct  bool
+	variant DirectVariant
 }
 
 // SideStore minimuxer takes utun interfaces that have IPv4 addresses, sorted
@@ -56,9 +101,14 @@ func candidates(allowLocal bool) ([]candidate, error) {
 	}
 	tunnels, local, direct, err := scan()
 	var result []candidate
+	seenDirect := map[netip.Addr]bool{}
 	for _, address := range direct {
-		if !slices.ContainsFunc(result, func(it candidate) bool { return it.address == address }) {
-			result = append(result, candidate{address: address, direct: true})
+		if seenDirect[address] {
+			continue
+		}
+		seenDirect[address] = true
+		for _, variant := range directVariants {
+			result = append(result, candidate{address: address, direct: true, variant: variant})
 		}
 	}
 	add := func(address netip.Addr) {
@@ -90,10 +140,13 @@ type Peer struct {
 	// Address for direct peers.
 	Direct bool
 	Source netip.Addr
+	// Variant is the direct dial shape that won the Find probe; Dial
+	// reuses it instead of re-racing the variants on every connection.
+	Variant DirectVariant
 }
 
 func (p Peer) candidate() candidate {
-	return candidate{address: p.Address, direct: p.Direct}
+	return candidate{address: p.Address, direct: p.Direct, variant: p.Variant}
 }
 
 // Dial connects to address on the peer, using the ldprobe dial when the peer
@@ -104,7 +157,7 @@ func Dial(ctx context.Context, address netip.AddrPort, peer Peer) (net.Conn, err
 		if !source.IsValid() {
 			source = peer.Address
 		}
-		return dialDirect(ctx, address, source)
+		return dialDirect(ctx, address, source, peer.Variant)
 	}
 	var dialer net.Dialer
 	return dialer.DialContext(ctx, "tcp", address.String())
@@ -126,22 +179,26 @@ func Find(ctx context.Context, port uint16, allowLocal bool) (Peer, error) {
 		}
 	}
 	if len(direct) > 0 {
-		if peer, err := loopBack(ctx, direct, port, scanErr); err == nil {
+		if peer, err := loopBack(ctx, direct, port, scanErr, directAnswerLimit); err == nil {
 			return peer, nil
 		} else if len(vpn) == 0 || ctx.Err() != nil {
 			return Peer{}, err
 		}
 	}
-	return loopBack(ctx, vpn, port, scanErr)
+	return loopBack(ctx, vpn, port, scanErr, answerLimit)
 }
 
 func Check(ctx context.Context, peer Peer, port uint16) error {
-	_, err := loopBack(ctx, []candidate{peer.candidate()}, port, nil)
+	limit := answerLimit
+	if peer.Direct {
+		limit = directAnswerLimit
+	}
+	_, err := loopBack(ctx, []candidate{peer.candidate()}, port, nil, limit)
 	return err
 }
 
-func loopBack(ctx context.Context, addresses []candidate, port uint16, scanErr error) (Peer, error) {
-	ctx, cancel := context.WithTimeout(ctx, answerLimit)
+func loopBack(ctx context.Context, addresses []candidate, port uint16, scanErr error, limit time.Duration) (Peer, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	var listenConfig net.ListenConfig
@@ -191,7 +248,7 @@ func loopBack(ctx context.Context, addresses []candidate, port uint16, scanErr e
 	failures := make(chan failure, len(addresses))
 	for index, it := range addresses {
 		go func() {
-			peer := Peer{Address: it.address, Direct: it.direct, Source: it.address}
+			peer := Peer{Address: it.address, Direct: it.direct, Source: it.address, Variant: it.variant}
 			conn, err := Dial(ctx, netip.AddrPortFrom(it.address, port), peer)
 			if err == nil {
 				_ = conn.Close()
@@ -219,6 +276,7 @@ wait:
 				LocalNetwork: it.address != arrival.local && onLocalNetwork(arrival.local),
 				Direct:       it.direct,
 				Source:       it.address,
+				Variant:      it.variant,
 			}, nil
 		case <-ctx.Done():
 			errs = append(errs, ctx.Err())
@@ -229,7 +287,7 @@ wait:
 	for index, it := range addresses {
 		names[index] = it.address.String()
 		if it.direct {
-			names[index] += " (direct)"
+			names[index] += " (direct " + it.variant.String() + ")"
 		}
 	}
 	return Peer{}, E.Cause(E.Errors(append(errs, scanErr)...), "none of the addresses ", strings.Join(names, ", "), " loops back to port ", port)

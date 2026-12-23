@@ -151,7 +151,7 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 				peer, err := vpnpeer.Find(ctx, port, allowLocal)
 				var connected *coredevice.Device
 				if err == nil {
-					connectLogger.Info("device address: ", peer.Address, ", local network: ", peer.LocalNetwork, ", direct: ", peer.Direct)
+					connectLogger.Info("ldprobe-v2 device address: ", peer.Address, ", port: ", port, ", local network: ", peer.LocalNetwork, ", direct: ", peer.Direct, ", variant: ", peer.Variant)
 					if file.lockdown != nil {
 						connected, err = coredevice.ConnectLockdown(ctx, coredevice.LockdownOptions{Address: peer.Address, Peer: peer, Record: file.lockdown, Logger: connectLogger})
 					} else {
@@ -165,6 +165,7 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 					}
 				}
 				if !allowLocal || ctx.Err() != nil {
+					connectLogger.Warn("ldprobe-v2 connect failed port=", port, ": ", err)
 					return nil, E.Errors(localError, err)
 				}
 				connectLogger.Debug("local connection failed: ", err)

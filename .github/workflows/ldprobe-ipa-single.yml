@@ -38,6 +38,12 @@ jobs:
           restore-keys: go-mod-
       - name: Build library
         run: go run ./internal/cmd/build_libswipt -target ios/arm64
+      - name: Upload library
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibSwipt-xcframework
+          path: Frameworks/LibSwipt.xcframework
+          if-no-files-found: error
       - name: Setup Node
         uses: actions/setup-node@v4
         with:

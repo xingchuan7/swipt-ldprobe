@@ -4,9 +4,6 @@ name: ldprobe IPA arm
 # runner, which a fork does not have. This builds just the Apple library
 # and the unsigned iOS IPA on a GitHub-hosted macOS runner.
 on:
-  push:
-    branches:
-      - ldprobe
   workflow_dispatch:
 
 concurrency:
