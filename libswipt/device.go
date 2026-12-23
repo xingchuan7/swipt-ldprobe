@@ -66,11 +66,12 @@ const defaultRemotePairingPort = 49152
 
 type LoopbackAddress struct {
 	LocalNetwork bool
-	address      netip.AddrPort
+	peer         vpnpeer.Peer
+	port         uint16
 }
 
 func newLoopbackAddress(peer vpnpeer.Peer, port uint16) *LoopbackAddress {
-	return &LoopbackAddress{LocalNetwork: peer.LocalNetwork, address: netip.AddrPortFrom(peer.Address, port)}
+	return &LoopbackAddress{LocalNetwork: peer.LocalNetwork, peer: peer, port: port}
 }
 
 type LoopbackProbe struct {
@@ -150,12 +151,12 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 				peer, err := vpnpeer.Find(ctx, port, allowLocal)
 				var connected *coredevice.Device
 				if err == nil {
-					connectLogger.Info("device address: ", peer.Address, ", local network: ", peer.LocalNetwork)
+					connectLogger.Info("device address: ", peer.Address, ", local network: ", peer.LocalNetwork, ", direct: ", peer.Direct)
 					if file.lockdown != nil {
-						connected, err = coredevice.ConnectLockdown(ctx, coredevice.LockdownOptions{Address: peer.Address, Record: file.lockdown, Logger: connectLogger})
+						connected, err = coredevice.ConnectLockdown(ctx, coredevice.LockdownOptions{Address: peer.Address, Peer: peer, Record: file.lockdown, Logger: connectLogger})
 					} else {
 						connected, err = coredevice.ConnectRemotePairing(ctx, coredevice.RemotePairingOptions{
-							Address: netip.AddrPortFrom(peer.Address, port), Record: file.remote, Logger: connectLogger,
+							Address: netip.AddrPortFrom(peer.Address, port), Peer: peer, Record: file.remote, Logger: connectLogger,
 						})
 					}
 					if err == nil {
@@ -172,7 +173,8 @@ func newDevice(options *DeviceOptions, handler DeviceHandler, logFactory *log.Fa
 			}
 		},
 		Reachable: func(ctx context.Context) error {
-			return vpnpeer.Check(ctx, d.loopback.Load().address)
+			loopback := d.loopback.Load()
+			return vpnpeer.Check(ctx, loopback.peer, loopback.port)
 		},
 		Logger:                    logFactory.Logger(),
 		Observer:                  &deviceObserver{handler: handler},

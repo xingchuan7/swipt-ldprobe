@@ -12,6 +12,7 @@ import (
 	"github.com/swipt-automation/swipt/internal/coredevice/pairing"
 	"github.com/swipt-automation/swipt/internal/coredevice/tlspsk"
 	"github.com/swipt-automation/swipt/internal/coredevice/tunnel"
+	"github.com/swipt-automation/swipt/internal/coredevice/vpnpeer"
 
 	"github.com/google/uuid"
 )
@@ -31,8 +32,11 @@ func tunnelMTU(udid string) int {
 
 type RemotePairingOptions struct {
 	Address netip.AddrPort
-	Record  *pairing.Record
-	Logger  logger.ContextLogger
+	// Peer, when direct, makes both dials use the ldprobe direct dial
+	// (see vpnpeer.Dial) instead of a plain dial through a loopback VPN.
+	Peer   vpnpeer.Peer
+	Record *pairing.Record
+	Logger logger.ContextLogger
 }
 
 var ErrLoopbackAddress = E.New("remote pairing through a loopback address is refused: " +
@@ -46,8 +50,7 @@ func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*D
 	if options.Logger == nil {
 		options.Logger = logger.NOP()
 	}
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "tcp", options.Address.String())
+	conn, err := vpnpeer.Dial(ctx, options.Address, options.Peer)
 	if err != nil {
 		return nil, E.Cause(err, "connect to remote pairing")
 	}
@@ -61,7 +64,7 @@ func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*D
 		return nil, err
 	}
 	options.Logger.Debug("remote pairing listener: ", port)
-	tunnelConn, err := dialer.DialContext(ctx, "tcp", netip.AddrPortFrom(options.Address.Addr(), port).String())
+	tunnelConn, err := vpnpeer.Dial(ctx, netip.AddrPortFrom(options.Address.Addr(), port), options.Peer)
 	if err != nil {
 		session.Close()
 		return nil, E.Cause(err, "connect to tunnel port")
@@ -81,9 +84,12 @@ func ConnectRemotePairing(ctx context.Context, options RemotePairingOptions) (*D
 
 type LockdownOptions struct {
 	Address netip.Addr
-	Dial    lockdown.Dialer
-	Record  *lockdown.PairRecord
-	Logger  logger.ContextLogger
+	// Peer, when direct and Dial is nil, makes the dials (heartbeat
+	// included) use the ldprobe direct dial instead of a plain dial.
+	Peer   vpnpeer.Peer
+	Dial   lockdown.Dialer
+	Record *lockdown.PairRecord
+	Logger logger.ContextLogger
 }
 
 func ConnectLockdown(ctx context.Context, options LockdownOptions) (*Device, error) {
@@ -94,8 +100,7 @@ func ConnectLockdown(ctx context.Context, options LockdownOptions) (*Device, err
 	var session controlSession
 	if dial == nil {
 		dial = func(ctx context.Context, port uint16) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "tcp", netip.AddrPortFrom(options.Address, port).String())
+			return vpnpeer.Dial(ctx, netip.AddrPortFrom(options.Address, port), options.Peer)
 		}
 		// macOS usbmuxd answers the heartbeat of the devices it reaches over
 		// the network, and that also kept a direct connection with the same

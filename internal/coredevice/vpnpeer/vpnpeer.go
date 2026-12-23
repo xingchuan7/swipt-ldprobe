@@ -11,7 +11,6 @@ import (
 	"time"
 
 	E "github.com/sagernet/sing/common/exceptions"
-	F "github.com/sagernet/sing/common/format"
 	M "github.com/sagernet/sing/common/metadata"
 )
 
@@ -29,25 +28,47 @@ type tunnel struct {
 	peers        []netip.Addr
 }
 
+// candidate is one address that might loop back to this device. Direct
+// candidates are this device's own en0/bridge* IPv4 addresses, reached with
+// the ldprobe dial (see dial_darwin.go) and needing no loopback VPN; the
+// rest are VPN peer addresses reached with a plain dial.
+type candidate struct {
+	address netip.Addr
+	direct  bool
+}
+
 // SideStore minimuxer takes utun interfaces that have IPv4 addresses, sorted
 // by name, then tries route gateways, route destinations and point-to-point
 // peers, in that order (minimuxer 12be70d,
 // Sources/Services/DeviceConnectionManager.swift:206-214, 260-283).
-func candidates(allowLocal bool) ([]netip.Addr, error) {
+// Direct candidates come first and are tried before the VPN candidates, so a
+// working direct path wins even when a loopback VPN is also up; the VPN
+// candidates remain as fallback.
+func candidates(allowLocal bool) ([]candidate, error) {
 	if allowLocal {
 		if addresses := guestAddresses(); len(addresses) > 0 {
-			return addresses, nil
+			result := make([]candidate, len(addresses))
+			for index, address := range addresses {
+				result[index] = candidate{address: address}
+			}
+			return result, nil
 		}
 	}
-	tunnels, local, err := scan()
-	var result []netip.Addr
+	tunnels, local, direct, err := scan()
+	var result []candidate
+	for _, address := range direct {
+		if !slices.ContainsFunc(result, func(it candidate) bool { return it.address == address }) {
+			result = append(result, candidate{address: address, direct: true})
+		}
+	}
 	add := func(address netip.Addr) {
 		if address.IsUnspecified() || address.IsLoopback() || address.IsMulticast() ||
 			address == netip.AddrFrom4([4]byte{255, 255, 255, 255}) ||
-			slices.Contains(local, address) || slices.Contains(result, address) {
+			slices.Contains(local, address) ||
+			slices.ContainsFunc(result, func(it candidate) bool { return it.address == address }) {
 			return
 		}
-		result = append(result, address)
+		result = append(result, candidate{address: address})
 	}
 	for _, tunnel := range tunnels {
 		for _, list := range [][]netip.Addr{tunnel.gateways, tunnel.destinations, tunnel.peers} {
@@ -63,22 +84,63 @@ func candidates(allowLocal bool) ([]netip.Addr, error) {
 type Peer struct {
 	Address      netip.Addr
 	LocalNetwork bool
+	// Direct marks a peer reached through this device's own interface
+	// address with the ldprobe dial instead of a loopback VPN. Source is
+	// the local interface address to bind as the dial source; it equals
+	// Address for direct peers.
+	Direct bool
+	Source netip.Addr
+}
+
+func (p Peer) candidate() candidate {
+	return candidate{address: p.Address, direct: p.Direct}
+}
+
+// Dial connects to address on the peer, using the ldprobe dial when the peer
+// is direct and a plain dial otherwise.
+func Dial(ctx context.Context, address netip.AddrPort, peer Peer) (net.Conn, error) {
+	if peer.Direct {
+		source := peer.Source
+		if !source.IsValid() {
+			source = peer.Address
+		}
+		return dialDirect(ctx, address, source)
+	}
+	var dialer net.Dialer
+	return dialer.DialContext(ctx, "tcp", address.String())
 }
 
 func Find(ctx context.Context, port uint16, allowLocal bool) (Peer, error) {
-	addresses, scanErr := candidates(allowLocal)
-	if len(addresses) == 0 {
-		return Peer{}, E.Errors(E.New("vpnpeer: no VPN address to try"), scanErr)
+	found, scanErr := candidates(allowLocal)
+	if len(found) == 0 {
+		return Peer{}, E.Errors(E.New("vpnpeer: no address to try"), scanErr)
 	}
-	return loopBack(ctx, addresses, port, scanErr)
+	// Direct candidates first: only fall through to the VPN candidates when
+	// no direct candidate loops back.
+	var direct, vpn []candidate
+	for _, it := range found {
+		if it.direct {
+			direct = append(direct, it)
+		} else {
+			vpn = append(vpn, it)
+		}
+	}
+	if len(direct) > 0 {
+		if peer, err := loopBack(ctx, direct, port, scanErr); err == nil {
+			return peer, nil
+		} else if len(vpn) == 0 || ctx.Err() != nil {
+			return Peer{}, err
+		}
+	}
+	return loopBack(ctx, vpn, port, scanErr)
 }
 
-func Check(ctx context.Context, address netip.AddrPort) error {
-	_, err := loopBack(ctx, []netip.Addr{address.Addr()}, address.Port(), nil)
+func Check(ctx context.Context, peer Peer, port uint16) error {
+	_, err := loopBack(ctx, []candidate{peer.candidate()}, port, nil)
 	return err
 }
 
-func loopBack(ctx context.Context, addresses []netip.Addr, port uint16, scanErr error) (Peer, error) {
+func loopBack(ctx context.Context, addresses []candidate, port uint16, scanErr error) (Peer, error) {
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
@@ -127,13 +189,13 @@ func loopBack(ctx context.Context, addresses []netip.Addr, port uint16, scanErr 
 		err   error
 	}
 	failures := make(chan failure, len(addresses))
-	for index, address := range addresses {
+	for index, it := range addresses {
 		go func() {
-			var dialer net.Dialer
-			conn, err := dialer.DialContext(ctx, "tcp", netip.AddrPortFrom(address, port).String())
+			peer := Peer{Address: it.address, Direct: it.direct, Source: it.address}
+			conn, err := Dial(ctx, netip.AddrPortFrom(it.address, port), peer)
 			if err == nil {
 				_ = conn.Close()
-				conn, err = dialer.DialContext(ctx, "tcp", netip.AddrPortFrom(address, loopbackPort).String())
+				conn, err = Dial(ctx, netip.AddrPortFrom(it.address, loopbackPort), peer)
 			}
 			if err == nil {
 				_, err = conn.Write(tokens[index][:])
@@ -151,12 +213,24 @@ wait:
 		case failure := <-failures:
 			errs[failure.index] = failure.err
 		case arrival := <-arrivals:
-			address := addresses[arrival.index]
-			return Peer{Address: address, LocalNetwork: address != arrival.local && onLocalNetwork(arrival.local)}, nil
+			it := addresses[arrival.index]
+			return Peer{
+				Address:      it.address,
+				LocalNetwork: it.address != arrival.local && onLocalNetwork(arrival.local),
+				Direct:       it.direct,
+				Source:       it.address,
+			}, nil
 		case <-ctx.Done():
 			errs = append(errs, ctx.Err())
 			break wait
 		}
 	}
-	return Peer{}, E.Cause(E.Errors(append(errs, scanErr)...), "none of the VPN addresses ", strings.Join(F.MapToString(addresses), ", "), " loops back to port ", port)
+	names := make([]string, len(addresses))
+	for index, it := range addresses {
+		names[index] = it.address.String()
+		if it.direct {
+			names[index] += " (direct)"
+		}
+	}
+	return Peer{}, E.Cause(E.Errors(append(errs, scanErr)...), "none of the addresses ", strings.Join(names, ", "), " loops back to port ", port)
 }

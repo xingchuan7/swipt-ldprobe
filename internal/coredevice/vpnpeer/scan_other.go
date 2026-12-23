@@ -4,8 +4,8 @@ package vpnpeer
 
 import "net/netip"
 
-func scan() ([]tunnel, []netip.Addr, error) {
-	return nil, nil, nil
+func scan() ([]tunnel, []netip.Addr, []netip.Addr, error) {
+	return nil, nil, nil, nil
 }
 
 func onLocalNetwork(address netip.Addr) bool {

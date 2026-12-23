@@ -13,13 +13,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func scan() ([]tunnel, []netip.Addr, error) {
+// scan returns the utun tunnels, every local address, and the direct
+// candidates: this device's own IPv4 addresses on en0 (Wi-Fi) and bridge*
+// (Personal Hotspot, e.g. bridge100 172.20.10.1), the locally deliverable
+// non-loopback, non-point-to-point interfaces the ldprobe dial needs.
+// en0 sorts before bridge*, so Wi-Fi is preferred over the hotspot bridge.
+func scan() ([]tunnel, []netip.Addr, []netip.Addr, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return nil, nil, E.Cause(err, "vpnpeer: read the interfaces")
+		return nil, nil, nil, E.Cause(err, "vpnpeer: read the interfaces")
 	}
 	common.SortBy(interfaces, func(it net.Interface) string { return it.Name })
 	var local []netip.Addr
+	var wifi, bridge []netip.Addr
 	var tunnels []tunnel
 	indexes := map[int]int{}
 	pointToPoint := map[int]bool{}
@@ -42,6 +48,15 @@ func scan() ([]tunnel, []netip.Addr, error) {
 			local = append(local, ip)
 			if ip.Is4() {
 				hasIPv4 = true
+				if iface.Flags&net.FlagUp != 0 && iface.Flags&net.FlagPointToPoint == 0 &&
+					!ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsUnspecified() &&
+					(iface.Name == "en0" || strings.HasPrefix(iface.Name, "bridge")) {
+					if iface.Name == "en0" {
+						wifi = append(wifi, ip)
+					} else {
+						bridge = append(bridge, ip)
+					}
+				}
 			}
 		}
 		if iface.Flags&net.FlagUp == 0 || !strings.HasPrefix(iface.Name, "utun") || !hasIPv4 {
@@ -52,7 +67,7 @@ func scan() ([]tunnel, []netip.Addr, error) {
 		tunnels = append(tunnels, tunnel{})
 	}
 	if len(tunnels) == 0 {
-		return nil, local, nil
+		return nil, local, append(wifi, bridge...), nil
 	}
 	routes, routesErr := readRIB(route.RIBTypeRoute)
 	for _, message := range routes {
@@ -85,7 +100,7 @@ func scan() ([]tunnel, []netip.Addr, error) {
 			tunnels[index].peers = append(tunnels[index].peers, address)
 		}
 	}
-	return tunnels, local, E.Errors(routesErr, addressesErr)
+	return tunnels, local, append(wifi, bridge...), E.Errors(routesErr, addressesErr)
 }
 
 func onLocalNetwork(address netip.Addr) bool {
